@@ -27,6 +27,8 @@ import java.time.OffsetDateTime
 /** Изменение за период: абсолютное и в процентах; null — нет данных. */
 data class Change(val abs: Double, val pct: Double)
 
+enum class ChartMode { TOTAL, ASSETS }
+
 data class PortfolioState(
     val loading: Boolean = true,
     val refreshing: Boolean = false,
@@ -37,6 +39,11 @@ data class PortfolioState(
     val assetChanges: Map<String, Change> = emptyMap(),
     val error: String? = null,
     val unauthorized: Boolean = false,
+    val totalSeries: List<HistoryPoint>? = null,
+    val coinSeries: Map<String, List<HistoryPoint>> = emptyMap(),
+    val chartMode: ChartMode = ChartMode.TOTAL,
+    val chartCoins: Set<String> = emptySet(),
+    val percentScale: Boolean = false,
     val editing: AssetWithPrice? = null,
     val editBusy: Boolean = false,
     val editError: String? = null,
@@ -91,28 +98,28 @@ class PortfolioViewModel(private val auth: AuthRepository) : ViewModel() {
         computePeriod(p)
     }
 
+    fun setChartMode(m: ChartMode) = _state.update { st ->
+        // По умолчанию в режиме активов показываем топ-3 по стоимости.
+        val coins = if (m == ChartMode.ASSETS && st.chartCoins.isEmpty())
+            st.portfolio?.assets?.sortedByDescending { it.value }?.map { it.coinId }?.distinct()?.take(3)?.toSet() ?: emptySet()
+        else st.chartCoins
+        st.copy(chartMode = m, chartCoins = coins, percentScale = if (m == ChartMode.ASSETS && coins.size > 1) true else st.percentScale)
+    }
+
+    fun toggleChartCoin(id: String) = _state.update { st ->
+        val c = if (id in st.chartCoins) st.chartCoins - id else st.chartCoins + id
+        st.copy(chartCoins = c)
+    }
+
+    fun togglePercent() = _state.update { it.copy(percentScale = !it.percentScale) }
+
     private fun computePeriod(period: Period) {
         val portfolio = _state.value.portfolio ?: return
         periodJob?.cancel()
-        if (period == Period.D1) {
-            // 24ч считает бэкенд.
-            val total = portfolio.totalValue
-            val prev = total / (1 + portfolio.change24h / 100)
-            _state.update { st ->
-                st.copy(
-                    periodLoading = false,
-                    totalChange = Change(total - prev, portfolio.change24h),
-                    assetChanges = portfolio.assets.associate { a ->
-                        val prevA = a.value / (1 + a.change24h / 100)
-                        a.coinId to Change(a.value - prevA, a.change24h)
-                    },
-                )
-            }
-            return
-        }
         val days = period.days ?: maxDays(portfolio)
         periodJob = viewModelScope.launch {
-            _state.update { it.copy(periodLoading = true, totalChange = null, assetChanges = emptyMap()) }
+            _state.update { it.copy(periodLoading = true, totalChange = null, assetChanges = emptyMap(),
+                totalSeries = null, coinSeries = emptyMap()) }
             try {
                 val api = auth.api()
                 val coins = portfolio.assets.map { it.coinId }.distinct()
@@ -121,15 +128,23 @@ class PortfolioViewModel(private val auth: AuthRepository) : ViewModel() {
                     val c = coins.map { id -> async { id to runCatching { api.coinHistory(days, id) }.getOrNull() } }
                     t.await() to c.awaitAll()
                 }
+                val series = perCoin.mapNotNull { (id, pts) -> pts?.let { id to it.sortedBy { p -> p.timestamp } } }.toMap()
+                val (totalChange, assetChanges) = if (period == Period.D1) {
+                    // 24ч считает бэкенд.
+                    val prev = portfolio.totalValue / (1 + portfolio.change24h / 100)
+                    Change(portfolio.totalValue - prev, portfolio.change24h) to portfolio.assets.associate { a ->
+                        val prevA = a.value / (1 + a.change24h / 100)
+                        a.coinId to Change(a.value - prevA, a.change24h)
+                    }
+                } else {
+                    total?.let { changeOf(it, portfolio.totalValue) } to series.mapNotNull { (id, pts) ->
+                        val now = portfolio.assets.filter { it.coinId == id }.sumOf { it.value }
+                        changeOf(pts, now)?.let { id to it }
+                    }.toMap()
+                }
                 _state.update { st ->
-                    st.copy(
-                        periodLoading = false,
-                        totalChange = total?.let { changeOf(it, portfolio.totalValue) },
-                        assetChanges = perCoin.mapNotNull { (id, pts) ->
-                            val now = portfolio.assets.filter { it.coinId == id }.sumOf { it.value }
-                            pts?.let { changeOf(it, now) }?.let { id to it }
-                        }.toMap(),
-                    )
+                    st.copy(periodLoading = false, totalChange = totalChange, assetChanges = assetChanges,
+                        totalSeries = total?.sortedBy { it.timestamp }, coinSeries = series)
                 }
             } catch (e: Exception) {
                 fail(e)

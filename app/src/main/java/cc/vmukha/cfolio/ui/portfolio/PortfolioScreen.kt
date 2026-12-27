@@ -85,6 +85,7 @@ fun PortfolioScreen(vm: PortfolioViewModel, username: String, onAdd: () -> Unit,
                     val p = s.portfolio!!
                     LazyColumn(Modifier.fillMaxSize()) {
                         item { Summary(s, vm::selectPeriod) }
+                        item { ChartCard(s, vm::setChartMode, vm::toggleChartCoin, vm::togglePercent); Spacer(Modifier.height(8.dp)) }
                         s.error?.let { e ->
                             item { Text(e, Modifier.padding(16.dp), color = MaterialTheme.colorScheme.error) }
                         }
