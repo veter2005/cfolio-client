@@ -16,6 +16,9 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Logout
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material3.FloatingActionButton
+import androidx.compose.foundation.clickable
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -53,7 +56,7 @@ private fun fmtPrice(v: Double) = if (v >= 1) fmtUsd(v) else "$" + "%.6f".format
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun PortfolioScreen(vm: PortfolioViewModel, username: String, onLogout: () -> Unit, onUnauthorized: () -> Unit) {
+fun PortfolioScreen(vm: PortfolioViewModel, username: String, onAdd: () -> Unit, onLogout: () -> Unit, onUnauthorized: () -> Unit) {
     val s by vm.state.collectAsStateWithLifecycle()
     LaunchedEffect(s.unauthorized) { if (s.unauthorized) onUnauthorized() }
 
@@ -67,7 +70,11 @@ fun PortfolioScreen(vm: PortfolioViewModel, username: String, onLogout: () -> Un
                 },
             )
         },
+        floatingActionButton = { FloatingActionButton(onAdd) { Icon(Icons.Filled.Add, "Добавить актив") } },
     ) { pad ->
+        s.editing?.let { a ->
+            EditAssetDialog(a, s.editBusy, s.editError, vm::cancelEdit, vm::saveAmount, vm::deleteAsset)
+        }
         PullToRefreshBox(s.refreshing, vm::refresh, Modifier.fillMaxSize().padding(pad)) {
             when {
                 s.loading -> Box(Modifier.fillMaxSize(), Alignment.Center) { CircularProgressIndicator() }
@@ -83,12 +90,12 @@ fun PortfolioScreen(vm: PortfolioViewModel, username: String, onLogout: () -> Un
                         }
                         if (p.assets.isEmpty()) {
                             item {
-                                Text("Активов пока нет", Modifier.fillMaxWidth().padding(32.dp),
+                                Text("Активов пока нет — нажмите +", Modifier.fillMaxWidth().padding(32.dp),
                                     textAlign = TextAlign.Center)
                             }
                         }
                         items(p.assets.sortedByDescending { it.value }, key = { it.id }) { a ->
-                            AssetRow(a, s.assetChanges[a.coinId], s.periodLoading, share = if (p.totalValue > 0) a.value / p.totalValue else 0.0)
+                            AssetRow(a, s.assetChanges[a.coinId], s.periodLoading, share = if (p.totalValue > 0) a.value / p.totalValue else 0.0) { vm.startEdit(a) }
                             HorizontalDivider()
                         }
                     }
@@ -136,8 +143,8 @@ private fun ChangeText(c: Change?, loading: Boolean, label: String, big: Boolean
 }
 
 @Composable
-private fun AssetRow(a: AssetWithPrice, change: Change?, loading: Boolean, share: Double) {
-    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+private fun AssetRow(a: AssetWithPrice, change: Change?, loading: Boolean, share: Double, onClick: () -> Unit) {
+    Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text(a.symbol.uppercase(), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
             Text(a.name.ifBlank { a.coinId }, style = MaterialTheme.typography.bodySmall)

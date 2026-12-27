@@ -10,6 +10,8 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import cc.vmukha.cfolio.ui.login.LoginScreen
 import cc.vmukha.cfolio.ui.login.LoginViewModel
+import cc.vmukha.cfolio.ui.portfolio.AddAssetScreen
+import cc.vmukha.cfolio.ui.portfolio.AddAssetViewModel
 import cc.vmukha.cfolio.ui.portfolio.PortfolioScreen
 import cc.vmukha.cfolio.ui.portfolio.PortfolioViewModel
 import cc.vmukha.cfolio.ui.theme.CfolioTheme
@@ -36,7 +38,26 @@ class MainActivity : AppCompatActivity() {
                             app.auth.logout()
                             nav.navigate("login") { popUpTo("home") { inclusive = true } }
                         }
-                        PortfolioScreen(vm, app.auth.user?.username ?: "", onLogout = toLogin, onUnauthorized = toLogin)
+                        // После добавления актива — обновить портфель.
+                        val added = it.savedStateHandle.getStateFlow("asset_added", false)
+                        androidx.compose.runtime.LaunchedEffect(Unit) {
+                            added.collect { v -> if (v) { it.savedStateHandle["asset_added"] = false; vm.refresh() } }
+                        }
+                        PortfolioScreen(vm, app.auth.user?.username ?: "", onAdd = { nav.navigate("add") },
+                            onLogout = toLogin, onUnauthorized = toLogin)
+                    }
+                    composable("add") {
+                        val vm: AddAssetViewModel = viewModel(factory = AddAssetViewModel.factory(app.auth))
+                        AddAssetScreen(vm,
+                            onBack = { nav.popBackStack() },
+                            onDone = {
+                                nav.previousBackStackEntry?.savedStateHandle?.set("asset_added", true)
+                                nav.popBackStack()
+                            },
+                            onUnauthorized = {
+                                app.auth.logout()
+                                nav.navigate("login") { popUpTo(0) { inclusive = true } }
+                            })
                     }
                 }
             }

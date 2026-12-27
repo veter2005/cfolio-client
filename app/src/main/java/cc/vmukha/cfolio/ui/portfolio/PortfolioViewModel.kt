@@ -7,7 +7,11 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import cc.vmukha.cfolio.auth.AuthRepository
 import cc.vmukha.cfolio.data.HistoryPoint
+import cc.vmukha.cfolio.data.AssetWithPrice
 import cc.vmukha.cfolio.data.Portfolio
+import cc.vmukha.cfolio.data.UpdateAssetRequest
+import cc.vmukha.cfolio.ui.isUnauthorized
+import cc.vmukha.cfolio.ui.userMessage
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -17,7 +21,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import retrofit2.HttpException
-import java.io.IOException
 import java.time.Duration
 import java.time.OffsetDateTime
 
@@ -34,6 +37,9 @@ data class PortfolioState(
     val assetChanges: Map<String, Change> = emptyMap(),
     val error: String? = null,
     val unauthorized: Boolean = false,
+    val editing: AssetWithPrice? = null,
+    val editBusy: Boolean = false,
+    val editError: String? = null,
 )
 
 class PortfolioViewModel(private val auth: AuthRepository) : ViewModel() {
@@ -54,6 +60,27 @@ class PortfolioViewModel(private val auth: AuthRepository) : ViewModel() {
                 computePeriod(_state.value.period)
             } catch (e: Exception) {
                 fail(e)
+            }
+        }
+    }
+
+    fun startEdit(a: AssetWithPrice) = _state.update { it.copy(editing = a, editError = null) }
+    fun cancelEdit() = _state.update { it.copy(editing = null, editError = null) }
+
+    fun saveAmount(amount: Double) = editOp { auth.api().updateAsset(it.id, UpdateAssetRequest(amount)) }
+    fun deleteAsset() = editOp { auth.api().deleteAsset(it.id) }
+
+    private fun editOp(op: suspend (AssetWithPrice) -> Unit) {
+        val a = _state.value.editing ?: return
+        viewModelScope.launch {
+            _state.update { it.copy(editBusy = true, editError = null) }
+            try {
+                op(a)
+                _state.update { it.copy(editBusy = false, editing = null) }
+                refresh()
+            } catch (e: kotlinx.coroutines.CancellationException) { throw e
+            } catch (e: Exception) {
+                _state.update { it.copy(editBusy = false, editError = e.userMessage(), unauthorized = e.isUnauthorized()) }
             }
         }
     }
@@ -130,12 +157,7 @@ class PortfolioViewModel(private val auth: AuthRepository) : ViewModel() {
         val unauthorized = e is HttpException && e.code() == 401
         _state.update {
             it.copy(loading = false, refreshing = false, periodLoading = false, unauthorized = unauthorized,
-                error = when {
-                    unauthorized -> "Сессия истекла"
-                    e is HttpException -> "Ошибка сервера: ${e.code()}"
-                    e is IOException -> "Нет связи с сервером"
-                    else -> e.message ?: e.javaClass.simpleName
-                })
+                error = e.userMessage())
         }
     }
 

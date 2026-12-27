@@ -3,7 +3,10 @@ package cc.vmukha.cfolio.data
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import retrofit2.http.Body
+import retrofit2.http.DELETE
 import retrofit2.http.GET
+import retrofit2.http.PUT
+import retrofit2.http.Path
 import retrofit2.http.POST
 import retrofit2.http.Query
 
@@ -30,6 +33,18 @@ interface CfolioApi {
 
     @GET("api/portfolio")
     suspend fun portfolio(): Portfolio
+
+    @GET("api/search")
+    suspend fun search(@Query("q") q: String): List<CoinInfo>
+
+    @POST("api/assets")
+    suspend fun addAsset(@Body body: AddAssetRequest): AssetDto
+
+    @PUT("api/assets/{id}")
+    suspend fun updateAsset(@Path("id") id: Long, @Body body: UpdateAssetRequest): StatusResponse
+
+    @DELETE("api/assets/{id}")
+    suspend fun deleteAsset(@Path("id") id: Long): StatusResponse
 
     /** Стоимость портфеля (или одного актива при coin != null) по рыночным ценам. */
     @GET("api/history/coins")
@@ -58,3 +73,26 @@ data class Portfolio(
 
 @Serializable
 data class HistoryPoint(val timestamp: Long, val value: Double)
+
+@Serializable
+data class CoinInfo(val id: String, val symbol: String, val name: String = "")
+
+@Serializable
+data class AddAssetRequest(
+    @SerialName("coin_id") val coinId: String,
+    val symbol: String,
+    val name: String,
+    val amount: Double,
+)
+
+@Serializable
+data class UpdateAssetRequest(val amount: Double)
+
+@Serializable
+data class AssetDto(val id: Long, @SerialName("coin_id") val coinId: String, val symbol: String, val amount: Double)
+
+@Serializable
+data class StatusResponse(val status: String? = null)
+
+@Serializable
+data class ErrorResponse(val error: String? = null)
