@@ -46,17 +46,17 @@ import java.text.NumberFormat
 import java.util.Locale
 import kotlin.math.abs
 
-private val usd = NumberFormat.getCurrencyInstance(Locale.US)
-private val Green = Color(0xFF2E9E5B)
-private val Red = Color(0xFFD64545)
+internal val usd = NumberFormat.getCurrencyInstance(Locale.US)
+internal val Green = Color(0xFF2E9E5B)
+internal val Red = Color(0xFFD64545)
 
-private fun fmtUsd(v: Double) = usd.format(v)
-private fun fmtAmount(v: Double) = if (abs(v) >= 1) "%,.4f".format(v).trimEnd('0').trimEnd('.') else "%.8f".format(v).trimEnd('0').trimEnd('.')
-private fun fmtPrice(v: Double) = if (v >= 1) fmtUsd(v) else "$" + "%.6f".format(v).trimEnd('0').trimEnd('.')
+internal fun fmtUsd(v: Double) = usd.format(v)
+internal fun fmtAmount(v: Double) = if (abs(v) >= 1) "%,.4f".format(v).trimEnd('0').trimEnd('.') else "%.8f".format(v).trimEnd('0').trimEnd('.')
+internal fun fmtPrice(v: Double) = if (v >= 1) fmtUsd(v) else "$" + "%.6f".format(v).trimEnd('0').trimEnd('.')
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun PortfolioScreen(vm: PortfolioViewModel, username: String, onAdd: () -> Unit, onLogout: () -> Unit, onUnauthorized: () -> Unit) {
+fun PortfolioScreen(vm: PortfolioViewModel, username: String, onAdd: () -> Unit, onOpenAsset: (String) -> Unit, onLogout: () -> Unit, onUnauthorized: () -> Unit) {
     val s by vm.state.collectAsStateWithLifecycle()
     LaunchedEffect(s.unauthorized) { if (s.unauthorized) onUnauthorized() }
 
@@ -96,7 +96,7 @@ fun PortfolioScreen(vm: PortfolioViewModel, username: String, onAdd: () -> Unit,
                             }
                         }
                         items(p.assets.sortedByDescending { it.value }, key = { it.id }) { a ->
-                            AssetRow(a, s.assetChanges[a.coinId], s.periodLoading, share = if (p.totalValue > 0) a.value / p.totalValue else 0.0) { vm.startEdit(a) }
+                            AssetRow(a, s.assetChanges[a.coinId], s.periodLoading, share = if (p.totalValue > 0) a.value / p.totalValue else 0.0) { onOpenAsset(a.coinId) }
                             HorizontalDivider()
                         }
                     }
@@ -126,7 +126,7 @@ private fun Summary(s: PortfolioState, onPeriod: (Period) -> Unit) {
 }
 
 @Composable
-private fun ChangeText(c: Change?, loading: Boolean, label: String, big: Boolean = false) {
+internal fun ChangeText(c: Change?, loading: Boolean, label: String, big: Boolean = false) {
     val style = if (big) MaterialTheme.typography.titleMedium else MaterialTheme.typography.bodyMedium
     when {
         loading -> CircularProgressIndicator(Modifier.size(if (big) 20.dp else 14.dp), strokeWidth = 2.dp)

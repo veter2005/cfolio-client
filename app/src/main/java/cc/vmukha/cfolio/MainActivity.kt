@@ -12,6 +12,8 @@ import cc.vmukha.cfolio.ui.login.LoginScreen
 import cc.vmukha.cfolio.ui.login.LoginViewModel
 import cc.vmukha.cfolio.ui.portfolio.AddAssetScreen
 import cc.vmukha.cfolio.ui.portfolio.AddAssetViewModel
+import cc.vmukha.cfolio.ui.portfolio.AssetDetailScreen
+import cc.vmukha.cfolio.ui.portfolio.AssetDetailViewModel
 import cc.vmukha.cfolio.ui.portfolio.PortfolioScreen
 import cc.vmukha.cfolio.ui.portfolio.PortfolioViewModel
 import cc.vmukha.cfolio.ui.theme.CfolioTheme
@@ -44,7 +46,24 @@ class MainActivity : AppCompatActivity() {
                             added.collect { v -> if (v) { it.savedStateHandle["asset_added"] = false; vm.refresh() } }
                         }
                         PortfolioScreen(vm, app.auth.user?.username ?: "", onAdd = { nav.navigate("add") },
+                            onOpenAsset = { id -> nav.navigate("asset/" + android.net.Uri.encode(id) + "?period=" + vm.state.value.period.name) },
                             onLogout = toLogin, onUnauthorized = toLogin)
+                    }
+                    composable("asset/{coin}?period={period}") { entry ->
+                        val coin = entry.arguments?.getString("coin") ?: ""
+                        val period = entry.arguments?.getString("period")
+                            ?.let { p -> runCatching { cc.vmukha.cfolio.ui.portfolio.Period.valueOf(p) }.getOrNull() }
+                            ?: cc.vmukha.cfolio.ui.portfolio.Period.D1
+                        val vm: AssetDetailViewModel = viewModel(factory = AssetDetailViewModel.factory(app.auth, coin, period))
+                        AssetDetailScreen(vm,
+                            onBack = { changed ->
+                                if (changed) nav.previousBackStackEntry?.savedStateHandle?.set("asset_added", true)
+                                nav.popBackStack()
+                            },
+                            onUnauthorized = {
+                                app.auth.logout()
+                                nav.navigate("login") { popUpTo(0) { inclusive = true } }
+                            })
                     }
                     composable("add") {
                         val vm: AddAssetViewModel = viewModel(factory = AddAssetViewModel.factory(app.auth))
