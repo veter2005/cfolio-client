@@ -5,6 +5,7 @@ import kotlinx.serialization.Serializable
 import retrofit2.http.Body
 import retrofit2.http.GET
 import retrofit2.http.POST
+import retrofit2.http.Query
 
 @Serializable
 data class LoginRequest(val username: String, val password: String)
@@ -26,4 +27,34 @@ interface CfolioApi {
 
     @GET("api/auth/me")
     suspend fun me(): User
+
+    @GET("api/portfolio")
+    suspend fun portfolio(): Portfolio
+
+    /** Стоимость портфеля (или одного актива при coin != null) по рыночным ценам. */
+    @GET("api/history/coins")
+    suspend fun coinHistory(@Query("days") days: Int, @Query("coin") coin: String? = null): List<HistoryPoint>
 }
+
+@Serializable
+data class AssetWithPrice(
+    val id: Long,
+    @SerialName("coin_id") val coinId: String,
+    val symbol: String,
+    val name: String = "",
+    val amount: Double,
+    @SerialName("added_at") val addedAt: String? = null,
+    @SerialName("current_price") val currentPrice: Double = 0.0,
+    val value: Double = 0.0,
+    @SerialName("change_24h") val change24h: Double = 0.0,
+)
+
+@Serializable
+data class Portfolio(
+    val assets: List<AssetWithPrice> = emptyList(),
+    @SerialName("total_value") val totalValue: Double = 0.0,
+    @SerialName("change_24h") val change24h: Double = 0.0,
+)
+
+@Serializable
+data class HistoryPoint(val timestamp: Long, val value: Double)

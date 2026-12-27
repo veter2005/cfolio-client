@@ -8,9 +8,10 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
-import cc.vmukha.cfolio.ui.home.HomeScreen
 import cc.vmukha.cfolio.ui.login.LoginScreen
 import cc.vmukha.cfolio.ui.login.LoginViewModel
+import cc.vmukha.cfolio.ui.portfolio.PortfolioScreen
+import cc.vmukha.cfolio.ui.portfolio.PortfolioViewModel
 import cc.vmukha.cfolio.ui.theme.CfolioTheme
 
 // AppCompatActivity (FragmentActivity) нужна для BiometricPrompt.
@@ -30,10 +31,12 @@ class MainActivity : AppCompatActivity() {
                         }
                     }
                     composable("home") {
-                        HomeScreen(app.auth) {
+                        val vm: PortfolioViewModel = viewModel(factory = PortfolioViewModel.factory(app.auth))
+                        val toLogin = {
                             app.auth.logout()
                             nav.navigate("login") { popUpTo("home") { inclusive = true } }
                         }
+                        PortfolioScreen(vm, app.auth.user?.username ?: "", onLogout = toLogin, onUnauthorized = toLogin)
                     }
                 }
             }
