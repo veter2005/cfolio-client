@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <!-- Буква «c» в виде монеты -->
+    <path android:pathData="M70.97,37.03 A24,24 0 1,0 70.97,70.97"
+        android:strokeColor="#FFF2B84B" android:strokeWidth="6" android:strokeLineCap="round" />
+    <!-- Растущий график -->
+    <path android:pathData="M38,64 L48,54 L56,60 L73,43"
+        android:strokeColor="#FF3DDC84" android:strokeWidth="4.5"
+        android:strokeLineCap="round" android:strokeLineJoin="round" />
+    <path android:pathData="M79,37 L69,39 L77,47 Z" android:fillColor="#FF3DDC84" />
+</vector>
