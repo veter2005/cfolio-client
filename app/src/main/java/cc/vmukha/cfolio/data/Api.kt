@@ -46,6 +46,31 @@ interface CfolioApi {
     @DELETE("api/assets/{id}")
     suspend fun deleteAsset(@Path("id") id: Long): StatusResponse
 
+    // ── Admin ──
+    @GET("api/admin/users")
+    suspend fun adminUsers(): List<User>
+
+    @POST("api/admin/users")
+    suspend fun adminCreateUser(@Body body: AdminCreateUserRequest): User
+
+    @DELETE("api/admin/users/{id}")
+    suspend fun adminDeleteUser(@Path("id") id: Long): StatusResponse
+
+    @PUT("api/admin/users/{id}/password")
+    suspend fun adminResetPassword(@Path("id") id: Long, @Body body: AdminPasswordRequest): StatusResponse
+
+    @GET("api/admin/invites")
+    suspend fun adminInvites(): List<Invite>
+
+    @POST("api/admin/invites")
+    suspend fun adminCreateInvite(@Body body: CreateInviteRequest): Invite
+
+    @DELETE("api/admin/invites/{token}")
+    suspend fun adminRevokeInvite(@Path("token") token: String): StatusResponse
+
+    @GET("api/admin/providers")
+    suspend fun adminProviders(): List<ProviderHealth>
+
     /** Стоимость портфеля (или одного актива при coin != null) по рыночным ценам. */
     @GET("api/history/coins")
     suspend fun coinHistory(@Query("days") days: Int, @Query("coin") coin: String? = null): List<HistoryPoint>
@@ -96,3 +121,37 @@ data class StatusResponse(val status: String? = null)
 
 @Serializable
 data class ErrorResponse(val error: String? = null)
+
+// Бэкенд декодирует эти тела в Go-структуры без JSON-тегов → ключи с заглавной буквы.
+@Serializable
+data class AdminCreateUserRequest(
+    @SerialName("Username") val username: String,
+    @SerialName("Password") val password: String,
+    @SerialName("IsAdmin") val isAdmin: Boolean,
+)
+
+@Serializable
+data class AdminPasswordRequest(@SerialName("Password") val password: String)
+
+@Serializable
+data class CreateInviteRequest(@SerialName("expires_hours") val expiresHours: Int)
+
+@Serializable
+data class Invite(
+    val token: String,
+    @SerialName("created_by") val createdBy: Long = 0,
+    @SerialName("created_by_name") val createdByName: String? = null,
+    @SerialName("expires_at") val expiresAt: String? = null,
+    @SerialName("used_at") val usedAt: String? = null,
+    @SerialName("used_by") val usedBy: String? = null,
+    @SerialName("created_at") val createdAt: String? = null,
+)
+
+@Serializable
+data class ProviderHealth(
+    val name: String,
+    val healthy: Boolean,
+    val failures: Int = 0,
+    /** Несмотря на имя, бэкенд кладёт сюда UnixNano. */
+    @SerialName("cooldown_end_unix") val cooldownEnd: Long = 0,
+)

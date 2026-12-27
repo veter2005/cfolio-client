@@ -21,6 +21,8 @@ class AuthRepository(private val settings: SettingsStore) {
     @Volatile var user: User? = null
         private set
     private var api: CfolioApi? = null
+    @Volatile var baseUrl: String? = null
+        private set
 
     fun api(): CfolioApi = api ?: error("not logged in")
 
@@ -31,11 +33,12 @@ class AuthRepository(private val settings: SettingsStore) {
         token = resp.token
         user = resp.user
         api = client
+        baseUrl = base
         settings.saveLogin(base, username.trim())
         return resp.user
     }
 
-    fun logout() { token = null; user = null; api = null }
+    fun logout() { token = null; user = null; api = null; baseUrl = null }
 
     /** Шифрует логин/пароль cipher-ом, разблокированным биометрией, и сохраняет. */
     suspend fun enableBiometric(cipher: Cipher, username: String, password: String) {

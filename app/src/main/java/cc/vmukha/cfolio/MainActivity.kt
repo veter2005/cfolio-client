@@ -47,7 +47,8 @@ class MainActivity : AppCompatActivity() {
                         }
                         PortfolioScreen(vm, app.auth.user?.username ?: "", onAdd = { nav.navigate("add") },
                             onOpenAsset = { id -> nav.navigate("asset/" + android.net.Uri.encode(id) + "?period=" + vm.state.value.period.name) },
-                            onLogout = toLogin, onUnauthorized = toLogin)
+                            onLogout = toLogin, onUnauthorized = toLogin,
+                            isAdmin = app.auth.user?.isAdmin == true, onAdmin = { nav.navigate("admin") })
                     }
                     composable("asset/{coin}?period={period}") { entry ->
                         val coin = entry.arguments?.getString("coin") ?: ""
@@ -64,6 +65,14 @@ class MainActivity : AppCompatActivity() {
                                 app.auth.logout()
                                 nav.navigate("login") { popUpTo(0) { inclusive = true } }
                             })
+                    }
+                    composable("admin") {
+                        val vm: cc.vmukha.cfolio.ui.admin.AdminViewModel =
+                            viewModel(factory = cc.vmukha.cfolio.ui.admin.AdminViewModel.factory(app.auth))
+                        cc.vmukha.cfolio.ui.admin.AdminScreen(vm, onBack = { nav.popBackStack() }, onUnauthorized = {
+                            app.auth.logout()
+                            nav.navigate("login") { popUpTo(0) { inclusive = true } }
+                        })
                     }
                     composable("add") {
                         val vm: AddAssetViewModel = viewModel(factory = AddAssetViewModel.factory(app.auth))
