@@ -74,9 +74,6 @@ fun PortfolioScreen(vm: PortfolioViewModel, username: String, onAdd: () -> Unit,
         },
         floatingActionButton = { FloatingActionButton(onAdd) { Icon(Icons.Filled.Add, "Добавить актив") } },
     ) { pad ->
-        s.editing?.let { a ->
-            EditAssetDialog(a, s.editBusy, s.editError, vm::cancelEdit, vm::saveAmount, vm::deleteAsset)
-        }
         PullToRefreshBox(s.refreshing, vm::refresh, Modifier.fillMaxSize().padding(pad)) {
             when {
                 s.loading -> Box(Modifier.fillMaxSize(), Alignment.Center) { CircularProgressIndicator() }

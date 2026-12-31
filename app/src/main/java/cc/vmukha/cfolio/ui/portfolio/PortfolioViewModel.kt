@@ -7,9 +7,7 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import cc.vmukha.cfolio.auth.AuthRepository
 import cc.vmukha.cfolio.data.HistoryPoint
-import cc.vmukha.cfolio.data.AssetWithPrice
 import cc.vmukha.cfolio.data.Portfolio
-import cc.vmukha.cfolio.data.UpdateAssetRequest
 import cc.vmukha.cfolio.ui.isUnauthorized
 import cc.vmukha.cfolio.ui.userMessage
 import kotlinx.coroutines.Job
@@ -20,7 +18,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import retrofit2.HttpException
 import java.time.Duration
 import java.time.OffsetDateTime
 
@@ -44,9 +41,6 @@ data class PortfolioState(
     val chartMode: ChartMode = ChartMode.TOTAL,
     val chartCoins: Set<String> = emptySet(),
     val percentScale: Boolean = false,
-    val editing: AssetWithPrice? = null,
-    val editBusy: Boolean = false,
-    val editError: String? = null,
 )
 
 class PortfolioViewModel(private val auth: AuthRepository) : ViewModel() {
@@ -67,27 +61,6 @@ class PortfolioViewModel(private val auth: AuthRepository) : ViewModel() {
                 computePeriod(_state.value.period)
             } catch (e: Exception) {
                 fail(e)
-            }
-        }
-    }
-
-    fun startEdit(a: AssetWithPrice) = _state.update { it.copy(editing = a, editError = null) }
-    fun cancelEdit() = _state.update { it.copy(editing = null, editError = null) }
-
-    fun saveAmount(amount: Double) = editOp { auth.api().updateAsset(it.id, UpdateAssetRequest(amount)) }
-    fun deleteAsset() = editOp { auth.api().deleteAsset(it.id) }
-
-    private fun editOp(op: suspend (AssetWithPrice) -> Unit) {
-        val a = _state.value.editing ?: return
-        viewModelScope.launch {
-            _state.update { it.copy(editBusy = true, editError = null) }
-            try {
-                op(a)
-                _state.update { it.copy(editBusy = false, editing = null) }
-                refresh()
-            } catch (e: kotlinx.coroutines.CancellationException) { throw e
-            } catch (e: Exception) {
-                _state.update { it.copy(editBusy = false, editError = e.userMessage(), unauthorized = e.isUnauthorized()) }
             }
         }
     }
@@ -124,8 +97,8 @@ class PortfolioViewModel(private val auth: AuthRepository) : ViewModel() {
                 val api = auth.api()
                 val coins = portfolio.assets.map { it.coinId }.distinct()
                 val (total, perCoin) = coroutineScope {
-                    val t = async { runCatching { api.coinHistory(days) }.getOrNull() }
-                    val c = coins.map { id -> async { id to runCatching { api.coinHistory(days, id) }.getOrNull() } }
+                    val t = async { historyOrNull { api.coinHistory(days) } }
+                    val c = coins.map { id -> async { id to historyOrNull { api.coinHistory(days, id) } } }
                     t.await() to c.awaitAll()
                 }
                 val series = perCoin.mapNotNull { (id, pts) -> pts?.let { id to it.sortedBy { p -> p.timestamp } } }.toMap()
@@ -152,6 +125,12 @@ class PortfolioViewModel(private val auth: AuthRepository) : ViewModel() {
         }
     }
 
+    /** Ошибка одного ряда не ломает экран, но 401 пробрасывается. */
+    private suspend fun historyOrNull(block: suspend () -> List<HistoryPoint>): List<HistoryPoint>? = try {
+        block()
+    } catch (e: kotlinx.coroutines.CancellationException) { throw e
+    } catch (e: Exception) { if (e.isUnauthorized()) throw e else null }
+
     /** Изменение от первой точки истории к текущей стоимости. */
     private fun changeOf(points: List<HistoryPoint>, now: Double): Change? {
         val start = points.minByOrNull { it.timestamp }?.value ?: return null
@@ -169,7 +148,7 @@ class PortfolioViewModel(private val auth: AuthRepository) : ViewModel() {
 
     private fun fail(e: Exception) {
         if (e is kotlinx.coroutines.CancellationException) throw e
-        val unauthorized = e is HttpException && e.code() == 401
+        val unauthorized = e.isUnauthorized()
         _state.update {
             it.copy(loading = false, refreshing = false, periodLoading = false, unauthorized = unauthorized,
                 error = e.userMessage())
