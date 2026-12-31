@@ -17,8 +17,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import java.time.Duration
-import java.time.OffsetDateTime
 
 data class AssetDetailState(
     val coinId: String,
@@ -78,17 +76,14 @@ class AssetDetailViewModel(private val auth: AuthRepository, coinId: String, ini
     private fun loadHistory() {
         historyJob?.cancel()
         val st = _state.value
-        val days = st.period.days ?: maxDays(st.rows)
+        val days = st.period.days ?: PortfolioMath.maxDays(st.rows)
         historyJob = viewModelScope.launch {
             _state.update { it.copy(historyLoading = true, history = null, change = null) }
             try {
                 val pts = auth.api().coinHistory(days, st.coinId).sortedBy { it.timestamp }
                 val change = if (st.period == Period.D1) {
-                    val prev = st.value / (1 + st.change24h / 100)
-                    Change(st.value - prev, st.change24h)
-                } else pts.firstOrNull()?.value?.takeIf { it > 0 }?.let { start ->
-                    Change(st.value - start, (st.value - start) / start * 100)
-                }
+                    PortfolioMath.change24h(st.value, st.change24h)
+                } else PortfolioMath.changeOf(pts, st.value)
                 _state.update { it.copy(historyLoading = false, history = pts, change = change) }
             } catch (e: CancellationException) { throw e
             } catch (e: Exception) { fail(e) }
@@ -113,12 +108,6 @@ class AssetDetailViewModel(private val auth: AuthRepository, coinId: String, ini
                 _state.update { it.copy(editBusy = false, editError = e.userMessage(), unauthorized = e.isUnauthorized()) }
             }
         }
-    }
-
-    private fun maxDays(rows: List<AssetWithPrice>): Int {
-        val earliest = rows.mapNotNull { r -> r.addedAt?.let { runCatching { OffsetDateTime.parse(it) }.getOrNull() } }
-            .minOrNull() ?: return 365
-        return Duration.between(earliest, OffsetDateTime.now()).toDays().toInt().coerceAtLeast(1) + 1
     }
 
     private fun fail(e: Exception) = _state.update {

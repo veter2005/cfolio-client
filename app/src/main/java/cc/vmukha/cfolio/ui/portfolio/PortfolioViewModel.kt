@@ -18,8 +18,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import java.time.Duration
-import java.time.OffsetDateTime
 
 /** Изменение за период: абсолютное и в процентах; null — нет данных. */
 data class Change(val abs: Double, val pct: Double)
@@ -89,7 +87,7 @@ class PortfolioViewModel(private val auth: AuthRepository) : ViewModel() {
     private fun computePeriod(period: Period) {
         val portfolio = _state.value.portfolio ?: return
         periodJob?.cancel()
-        val days = period.days ?: maxDays(portfolio)
+        val days = period.days ?: PortfolioMath.maxDays(portfolio.assets)
         periodJob = viewModelScope.launch {
             _state.update { it.copy(periodLoading = true, totalChange = null, assetChanges = emptyMap(),
                 totalSeries = null, coinSeries = emptyMap()) }
@@ -104,15 +102,13 @@ class PortfolioViewModel(private val auth: AuthRepository) : ViewModel() {
                 val series = perCoin.mapNotNull { (id, pts) -> pts?.let { id to it.sortedBy { p -> p.timestamp } } }.toMap()
                 val (totalChange, assetChanges) = if (period == Period.D1) {
                     // 24ч считает бэкенд.
-                    val prev = portfolio.totalValue / (1 + portfolio.change24h / 100)
-                    Change(portfolio.totalValue - prev, portfolio.change24h) to portfolio.assets.associate { a ->
-                        val prevA = a.value / (1 + a.change24h / 100)
-                        a.coinId to Change(a.value - prevA, a.change24h)
+                    PortfolioMath.change24h(portfolio.totalValue, portfolio.change24h) to portfolio.assets.associate { a ->
+                        a.coinId to PortfolioMath.change24h(a.value, a.change24h)
                     }
                 } else {
-                    total?.let { changeOf(it, portfolio.totalValue) } to series.mapNotNull { (id, pts) ->
+                    total?.let { PortfolioMath.changeOf(it, portfolio.totalValue) } to series.mapNotNull { (id, pts) ->
                         val now = portfolio.assets.filter { it.coinId == id }.sumOf { it.value }
-                        changeOf(pts, now)?.let { id to it }
+                        PortfolioMath.changeOf(pts, now)?.let { id to it }
                     }.toMap()
                 }
                 _state.update { st ->
@@ -130,21 +126,6 @@ class PortfolioViewModel(private val auth: AuthRepository) : ViewModel() {
         block()
     } catch (e: kotlinx.coroutines.CancellationException) { throw e
     } catch (e: Exception) { if (e.isUnauthorized()) throw e else null }
-
-    /** Изменение от первой точки истории к текущей стоимости. */
-    private fun changeOf(points: List<HistoryPoint>, now: Double): Change? {
-        val start = points.minByOrNull { it.timestamp }?.value ?: return null
-        if (start <= 0) return null
-        return Change(now - start, (now - start) / start * 100)
-    }
-
-    /** MAX: с даты самого раннего добавленного актива. */
-    private fun maxDays(p: Portfolio): Int {
-        val earliest = p.assets.mapNotNull { a ->
-            a.addedAt?.let { runCatching { OffsetDateTime.parse(it) }.getOrNull() }
-        }.minOrNull() ?: return 365
-        return Duration.between(earliest, OffsetDateTime.now()).toDays().toInt().coerceAtLeast(1) + 1
-    }
 
     private fun fail(e: Exception) {
         if (e is kotlinx.coroutines.CancellationException) throw e

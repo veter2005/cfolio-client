@@ -41,11 +41,6 @@ private val usdShort = NumberFormat.getCurrencyInstance(Locale.US).apply { maxim
 private val fmtDay = DateTimeFormatter.ofPattern("d MMM HH:mm", Locale("ru"))
 private val fmtDate = DateTimeFormatter.ofPattern("d MMM yyyy", Locale("ru"))
 
-private fun toPercent(pts: List<HistoryPoint>): List<HistoryPoint> {
-    val base = pts.firstOrNull { it.value > 0 }?.value ?: return emptyList()
-    return pts.map { it.copy(value = (it.value - base) / base * 100) }
-}
-
 @Composable
 fun ChartCard(
     s: PortfolioState,
@@ -97,7 +92,7 @@ fun ChartCard(
                 })
                 ChartMode.ASSETS -> coins.filter { it.first in s.chartCoins }.mapNotNull { (id, sym, _) ->
                     s.coinSeries[id]?.let { pts ->
-                        ChartSeries(sym, colorOf.getValue(id), if (s.percentScale) toPercent(pts) else pts)
+                        ChartSeries(sym, colorOf.getValue(id), if (s.percentScale) PortfolioMath.toPercent(pts) else pts)
                     }
                 }
             }
