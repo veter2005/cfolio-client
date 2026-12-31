@@ -46,6 +46,9 @@ interface CfolioApi {
     @DELETE("api/assets/{id}")
     suspend fun deleteAsset(@Path("id") id: Long): StatusResponse
 
+    @PUT("api/auth/password")
+    suspend fun changeMyPassword(@Body body: ChangePasswordRequest): StatusResponse
+
     // ── Admin ──
     @GET("api/admin/users")
     suspend fun adminUsers(): List<User>
@@ -154,4 +157,10 @@ data class ProviderHealth(
     val failures: Int = 0,
     /** Несмотря на имя, бэкенд кладёт сюда UnixNano. */
     @SerialName("cooldown_end_unix") val cooldownEnd: Long = 0,
+)
+
+@Serializable
+data class ChangePasswordRequest(
+    @SerialName("OldPassword") val oldPassword: String,
+    @SerialName("NewPassword") val newPassword: String,
 )

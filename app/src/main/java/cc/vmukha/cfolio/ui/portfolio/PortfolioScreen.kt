@@ -17,6 +17,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.AdminPanelSettings
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.foundation.clickable
@@ -57,7 +58,7 @@ internal fun fmtPrice(v: Double) = if (v >= 1) fmtUsd(v) else "$" + "%.6f".forma
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun PortfolioScreen(vm: PortfolioViewModel, username: String, onAdd: () -> Unit, onOpenAsset: (String) -> Unit, isAdmin: Boolean = false, onAdmin: () -> Unit = {}, onLogout: () -> Unit, onUnauthorized: () -> Unit) {
+fun PortfolioScreen(vm: PortfolioViewModel, username: String, onAdd: () -> Unit, onOpenAsset: (String) -> Unit, isAdmin: Boolean = false, onAdmin: () -> Unit = {}, onAccount: () -> Unit = {}, onLogout: () -> Unit, onUnauthorized: () -> Unit) {
     val s by vm.state.collectAsStateWithLifecycle()
     LaunchedEffect(s.unauthorized) { if (s.unauthorized) onUnauthorized() }
 
@@ -66,7 +67,9 @@ fun PortfolioScreen(vm: PortfolioViewModel, username: String, onAdd: () -> Unit,
             TopAppBar(
                 title = { Text("Портфель") },
                 actions = {
-                    Text(username, style = MaterialTheme.typography.bodyMedium)
+                    androidx.compose.material3.TextButton(onAccount) {
+                        Icon(Icons.Filled.AccountCircle, null); Text(" " + username)
+                    }
                     if (isAdmin) IconButton(onAdmin) { Icon(Icons.Filled.AdminPanelSettings, "Админка") }
                     IconButton(onLogout) { Icon(Icons.AutoMirrored.Filled.Logout, "Выйти") }
                 },

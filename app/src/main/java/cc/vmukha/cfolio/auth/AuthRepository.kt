@@ -58,6 +58,8 @@ class AuthRepository(private val settings: SettingsStore) {
         return login(s.serverUrl, creds.username, creds.password)
     }
 
+    suspend fun biometricEnabled(): Boolean = settings.load().let { it.biometricEnabled && it.encryptedCredentials != null }
+
     suspend fun disableBiometric() {
         settings.clearBiometric()
         CryptoManager.deleteKey()

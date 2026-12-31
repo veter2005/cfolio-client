@@ -22,6 +22,7 @@ app/src/main/java/cc/vmukha/cfolio/
     Errors.kt             — сообщения об ошибках, разбор количества
     login/                — экран входа
     portfolio/            — портфель, графики, карточка актива, добавление/правка
+    account/              — аккаунт: смена пароля, выход
     admin/                — пользователи, приглашения, источники цен
     theme/                — Material 3, динамические цвета на Android 12+
 ```
@@ -34,6 +35,8 @@ app/src/main/java/cc/vmukha/cfolio/
 - После первого входа приложение предлагает включить биометрию. Логин и пароль сериализуются в JSON и шифруются AES-256-GCM ключом Keystore с `setUserAuthenticationRequired(true)`, `AUTH_BIOMETRIC_STRONG` (API 30+) и `setInvalidatedByBiometricEnrollment(true)`. В DataStore лежат только шифротекст и IV.
 - При запуске окно биометрии появляется автоматически, расшифрованные данные сразу используются для нового входа. Так обходится 24-часовой срок JWT.
 - Если биометрию на устройстве поменяли (`KeyPermanentlyInvalidatedException`) или пароль на сервере изменился (401), сохранённые данные удаляются и нужен вход по паролю.
+- После смены пароля сохранённые для биометрии данные устаревают: приложение просит биометрию и шифрует новый пароль; при отказе вход по биометрии отключается.
+- `PUT /api/auth/password` отвечает 401 и при неверном текущем пароле (JSON `{"error":"incorrect password"}`), и при истёкшем токене (текст `unauthorized` от middleware). Клиент различает их по телу ответа.
 - Любой 401 во время работы возвращает на экран входа.
 - `allowBackup=false` и правила `data_extraction_rules.xml` исключают данные приложения из резервных копий.
 
@@ -43,6 +46,7 @@ app/src/main/java/cc/vmukha/cfolio/
 |---|---|---|
 | POST | `/api/auth/login` | вход |
 | GET | `/api/auth/me` | — |
+| PUT | `/api/auth/password` | смена своего пароля |
 | GET | `/api/portfolio` | портфель, карточка актива |
 | GET | `/api/history/coins?days=N[&coin=id]` | изменения за период и графики |
 | GET | `/api/search?q=` | поиск монет |
