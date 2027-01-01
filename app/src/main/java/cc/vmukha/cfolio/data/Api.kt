@@ -74,6 +74,10 @@ interface CfolioApi {
     @GET("api/admin/providers")
     suspend fun adminProviders(): List<ProviderHealth>
 
+    /** Общий ряд и ряды всех монет за один запрос (бэкенд 2.5.0+). */
+    @GET("api/history/all")
+    suspend fun historyAll(@Query("days") days: Int): HistoryAll
+
     /** Стоимость портфеля (или одного актива при coin != null) по рыночным ценам. */
     @GET("api/history/coins")
     suspend fun coinHistory(@Query("days") days: Int, @Query("coin") coin: String? = null): List<HistoryPoint>
@@ -163,4 +167,10 @@ data class ProviderHealth(
 data class ChangePasswordRequest(
     @SerialName("OldPassword") val oldPassword: String,
     @SerialName("NewPassword") val newPassword: String,
+)
+
+@Serializable
+data class HistoryAll(
+    val total: List<HistoryPoint> = emptyList(),
+    val coins: Map<String, List<HistoryPoint>> = emptyMap(),
 )

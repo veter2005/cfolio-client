@@ -46,11 +46,20 @@ class PortfolioViewModel(private val auth: AuthRepository) : ViewModel() {
     val state: StateFlow<PortfolioState> = _state
     private var periodJob: Job? = null
 
+    /** Поддерживает ли бэкенд /api/history/all; null — ещё не знаем. */
+    private var historyAllSupported: Boolean? = null
+
+    /** История по числу дней; сбрасывается при обновлении портфеля. */
+    private val historyCache = mutableMapOf<Int, PeriodHistory>()
+
+    private data class PeriodHistory(val total: List<HistoryPoint>?, val coins: Map<String, List<HistoryPoint>>)
+
     init { load(initial = true) }
 
     fun refresh() = load(initial = false)
 
     private fun load(initial: Boolean) {
+        historyCache.clear()
         viewModelScope.launch {
             _state.update { it.copy(loading = initial, refreshing = !initial, error = null) }
             try {
@@ -89,17 +98,16 @@ class PortfolioViewModel(private val auth: AuthRepository) : ViewModel() {
         periodJob?.cancel()
         val days = period.days ?: PortfolioMath.maxDays(portfolio.assets)
         periodJob = viewModelScope.launch {
-            _state.update { it.copy(periodLoading = true, totalChange = null, assetChanges = emptyMap(),
-                totalSeries = null, coinSeries = emptyMap()) }
+            val cached = historyCache[days]
+            if (cached == null) {
+                _state.update { it.copy(periodLoading = true, totalChange = null, assetChanges = emptyMap(),
+                    totalSeries = null, coinSeries = emptyMap()) }
+            }
             try {
-                val api = auth.api()
                 val coins = portfolio.assets.map { it.coinId }.distinct()
-                val (total, perCoin) = coroutineScope {
-                    val t = async { historyOrNull { api.coinHistory(days) } }
-                    val c = coins.map { id -> async { id to historyOrNull { api.coinHistory(days, id) } } }
-                    t.await() to c.awaitAll()
-                }
-                val series = perCoin.mapNotNull { (id, pts) -> pts?.let { id to it.sortedBy { p -> p.timestamp } } }.toMap()
+                val h = cached ?: loadHistory(days, coins).also { if (it.total != null) historyCache[days] = it }
+                val total = h.total
+                val series = h.coins
                 val (totalChange, assetChanges) = if (period == Period.D1) {
                     // 24ч считает бэкенд.
                     PortfolioMath.change24h(portfolio.totalValue, portfolio.change24h) to portfolio.assets.associate { a ->
@@ -113,11 +121,40 @@ class PortfolioViewModel(private val auth: AuthRepository) : ViewModel() {
                 }
                 _state.update { st ->
                     st.copy(periodLoading = false, totalChange = totalChange, assetChanges = assetChanges,
-                        totalSeries = total?.sortedBy { it.timestamp }, coinSeries = series)
+                        totalSeries = total, coinSeries = series)
                 }
             } catch (e: Exception) {
                 fail(e)
             }
+        }
+    }
+
+    /**
+     * Один запрос /api/history/all; если бэкенд старый (404) — 1 + N запросов к /api/history/coins.
+     */
+    private suspend fun loadHistory(days: Int, coins: List<String>): PeriodHistory {
+        val api = auth.api()
+        if (historyAllSupported != false) {
+            try {
+                val r = api.historyAll(days)
+                historyAllSupported = true
+                return PeriodHistory(r.total.sortedBy { it.timestamp },
+                    r.coins.mapValues { (_, v) -> v.sortedBy { it.timestamp } })
+            } catch (e: kotlinx.coroutines.CancellationException) { throw e
+            } catch (e: retrofit2.HttpException) {
+                when {
+                    e.code() == 404 -> historyAllSupported = false
+                    e.isUnauthorized() -> throw e
+                    else -> return PeriodHistory(null, emptyMap()) // 503: нет данных ни у одного провайдера
+                }
+            }
+        }
+        return coroutineScope {
+            val t = async { historyOrNull { api.coinHistory(days) } }
+            val c = coins.map { id -> async { id to historyOrNull { api.coinHistory(days, id) } } }
+            val total = t.await()
+            PeriodHistory(total?.sortedBy { it.timestamp },
+                c.awaitAll().mapNotNull { (id, pts) -> pts?.let { id to it.sortedBy { p -> p.timestamp } } }.toMap())
         }
     }
 

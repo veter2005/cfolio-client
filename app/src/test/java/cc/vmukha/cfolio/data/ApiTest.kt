@@ -82,6 +82,22 @@ class ApiTest {
         assertEquals(1767000000000L, pts.single().timestamp)
     }
 
+    @Test fun `history all parses total and per-coin series`() = runTest {
+        enqueue("""{"total":[{"timestamp":1,"value":10},{"timestamp":2,"value":12}],
+            "coins":{"bitcoin":[{"timestamp":1,"value":7}],"ethereum":[]}}""")
+        val r = api.historyAll(365)
+        assertEquals("/api/history/all?days=365", server.takeRequest().path)
+        assertEquals(2, r.total.size)
+        assertEquals(setOf("bitcoin", "ethereum"), r.coins.keys)
+        assertEquals(7.0, r.coins.getValue("bitcoin").single().value, 0.0)
+    }
+
+    @Test fun `history all on old backend is 404`() = runTest {
+        server.enqueue(MockResponse().setResponseCode(404).setBody("404 page not found"))
+        val e = runCatching { api.historyAll(30) }.exceptionOrNull()
+        assertTrue(e is retrofit2.HttpException && e.code() == 404)
+    }
+
     @Test fun `add asset uses snake_case keys`() = runTest {
         enqueue("""{"id":5,"coin_id":"bitcoin","symbol":"BTC","amount":1}""", 201)
         api.addAsset(AddAssetRequest("bitcoin", "BTC", "Bitcoin", 1.0))

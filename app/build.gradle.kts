@@ -14,8 +14,8 @@ android {
         applicationId = "cc.vmukha.cfolio"
         minSdk = 28
         targetSdk = 35
-        versionCode = 3
-        versionName = "0.1.2"
+        versionCode = 4
+        versionName = "0.1.3"
     }
     // Ключ подписи хранится вне репозитория. Путь можно переопределить через CFOLIO_KEYSTORE_PROPS.
     val keystoreProps = Properties().apply {
